@@ -1,4 +1,3 @@
-
 package org.example.service;
 
 import org.example.enums.OrderStatus;
@@ -6,6 +5,7 @@ import org.example.model.Order;
 import org.example.model.Trade;
 import org.example.repository.TradeRepository;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 public class OrderMatchingService {
@@ -17,78 +17,54 @@ public class OrderMatchingService {
     }
 
     public void matchOrders(OrderBook orderBook) {
-        NavigableMap<Double, Queue<Order>> buys = orderBook.getBuyOrders();
-        NavigableMap<Double, Queue<Order>> sells = orderBook.getSellOrders();
+        NavigableMap<BigDecimal, Queue<Order>> buyOrderBook = orderBook.getBuyOrderBook();
+        NavigableMap<BigDecimal, Queue<Order>> sellOrderBook = orderBook.getSellOrderBook();
 
-        List<Double> commonPrices = new ArrayList<>(buys.keySet());
-        commonPrices.retainAll(sells.keySet());
+        Set<BigDecimal> commonPrices = new HashSet<>(buyOrderBook.keySet());
+        commonPrices.retainAll(sellOrderBook.keySet());
 
-        for (Double price : commonPrices) {
-            Queue<Order> buyQueue = buys.get(price);
-            Queue<Order> sellQueue = sells.get(price);
+        for(BigDecimal price : commonPrices) {
+            Queue<Order> buyQueue = buyOrderBook.get(price);
+            Queue<Order> sellQueue = sellOrderBook.get(price);
 
-            while (buyQueue != null && sellQueue != null && !buyQueue.isEmpty() && !sellQueue.isEmpty()) {
-                Order buy = buyQueue.peek();
-                Order sell = sellQueue.peek();
+            while(!buyQueue.isEmpty() && !sellQueue.isEmpty()) {
+                Order buyOrder = buyQueue.peek();
+                Order sellOrder = sellQueue.peek();
 
-                // Orders from the same user cannot match.
-                if (buy.getUserId().equals(sell.getUserId())) {
-                    System.out.println("[MATCHING] Skipping orders from the same user.");
-                    break;
-                }
+                int tradedQuantity = Math.min(buyOrder.getRemainingQuantity(), sellOrder.getRemainingQuantity());
+                executeTrade(buyOrder.getOrderId(), sellOrder.getOrderId(), buyOrder.getSymbol(), tradedQuantity, price);
 
-                int tradedQuantity = Math.min(buy.getRemainingQuantity(), sell.getRemainingQuantity());
-
-                System.out.println("\n[MATCH FOUND] " + buy.getSymbol() + " @ " + price);
-                System.out.println("BUY: " + buy.getOrderId() + " | SELL: " + sell.getOrderId());
+                System.out.println("BUY: " + buyOrder.getOrderId() + " | SELL: " + sellOrder.getOrderId());
                 System.out.println("Executing Quantity: " + tradedQuantity);
 
-                executeTrade(buy, sell, tradedQuantity, price);
+                buyOrder.setRemainingQuantity(buyOrder.getRemainingQuantity()-tradedQuantity);
+                sellOrder.setRemainingQuantity(sellOrder.getRemainingQuantity()-tradedQuantity);
 
-                buy.setRemainingQuantity(buy.getRemainingQuantity() - tradedQuantity);
-                sell.setRemainingQuantity(sell.getRemainingQuantity() - tradedQuantity);
-                if (buy.getRemainingQuantity() == 0) {
-                    buy.setStatus(OrderStatus.COMPLETED);
-                }
-                if (sell.getRemainingQuantity() == 0) {
-                    sell.setStatus(OrderStatus.COMPLETED);
-                }
-
-                System.out.println("[EXECUTED] BUY: " + buy.getOrderId() + " | Remaining: " + buy.getRemainingQuantity());
-                System.out.println("[EXECUTED] SELL: " + sell.getOrderId() + " | Remaining: " + sell.getRemainingQuantity());
-
-                if (buy.getStatus() == OrderStatus.COMPLETED) {
+                if(buyOrder.getRemainingQuantity()==0) {
+                    buyOrder.setOrderStatus(OrderStatus.COMPLETED);
                     buyQueue.poll();
-                    System.out.println("[COMPLETED] BUY order fully executed.");
                 }
-
-                if (sell.getStatus() == OrderStatus.COMPLETED) {
+                if(sellOrder.getRemainingQuantity()==0) {
+                    sellOrder.setOrderStatus(OrderStatus.COMPLETED);
                     sellQueue.poll();
-                    System.out.println("[COMPLETED] SELL order fully executed.");
                 }
-            }
 
-            if (buyQueue != null && buyQueue.isEmpty()) {
-                buys.remove(price);
-            }
-
-            if (sellQueue != null && sellQueue.isEmpty()) {
-                sells.remove(price);
+                if(buyQueue.isEmpty()) {
+                    buyOrderBook.remove(price);
+                }
+                if(sellQueue.isEmpty()) {
+                    sellOrderBook.remove(price);
+                }
             }
         }
+
     }
 
-    private void executeTrade(Order buy, Order sell, int quantity, double price) {
-        Trade trade = new Trade(
-                UUID.randomUUID().toString(),
-                buy.getOrderId(),
-                sell.getOrderId(),
-                buy.getSymbol(),
-                quantity,
-                price
-        );
-
+    private void executeTrade(String buyerOrderId, String sellerOrderId,
+                              String symbol, int quantity, BigDecimal price) {
+        Trade trade = new Trade(UUID.randomUUID().toString(), buyerOrderId, sellerOrderId, symbol, quantity, price);
         tradeRepository.save(trade);
         System.out.println("[TRADE CREATED] Trade ID: " + trade.getTradeId() + " | Quantity: " + quantity + " | Price: " + price);
     }
+
 }
