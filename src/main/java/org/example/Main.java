@@ -13,16 +13,20 @@ public class Main {
         OrderRepository orderRepository = new OrderRepository();
         TradeRepository tradeRepository = new TradeRepository();
 
-        User user1 = new User("U1", "Aman", "9999999999", "aman@test.com");
-        User user2 = new User("U2", "Rahul", "8888888888", "rahul@test.com");
+        TradingService tradingService = new TradingService(orderRepository, tradeRepository);
+
+        User user1 = new User("User1", "John Doe", "9999999999", "john@abc.com");
+        User user2 = new User("User2", "Ricky Doe", "9999999999", "ricky@abc.com");
 
         userRepository.save(user1);
         userRepository.save(user2);
 
-        TradingService tradingService = new TradingService(userRepository, orderRepository, tradeRepository);
-        tradingService.placeOrder("U1", OrderType.BUY, "RELIANCE", 10, 100);
-        tradingService.placeOrder("U2", OrderType.SELL, "RELIANCE", 6, 100);
+        Order order1 = new Order("Order1", "User1", OrderType.BUY, "GGL", 2, BigDecimal.valueOf(50));
+        Order order2 = new Order("Order2", "User2", OrderType.SELL, "GGL", 2, BigDecimal.valueOf(50));
 
-        System.out.println("Trades executed: " + tradeRepository.findAll().size());
+        tradingService.placeOrder(order1);
+        tradingService.placeOrder(order2);
+
+        System.out.println("Trades Executed: " + tradeRepository.findAll().size());
     }
 }
